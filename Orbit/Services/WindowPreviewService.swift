@@ -208,6 +208,35 @@ final class WindowPreviewService {
         return AXUIElementPerformAction(window, kAXRaiseAction as CFString) == .success
     }
 
+    /// Recover an existing minimized window on the app-card path. This uses
+    /// Accessibility only; the preview and Screen Recording can stay off.
+    static func restoreMinimizedWindow(pid: pid_t) -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + OrbitPreferences.axWindowSearchBudget
+        let app = AXUIElementCreateApplication(pid)
+        var value: AnyObject?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
+              let windows = value as? [AXUIElement] else { return false }
+
+        for window in windows {
+            guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
+            var minimized: AnyObject?
+            guard AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minimized) == .success,
+                  minimized as? Bool == true,
+                  ProcessInfo.processInfo.systemUptime < deadline else { continue }
+
+            guard AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success else {
+                continue
+            }
+            // The window may still be animating out of the Dock. A failed
+            // best-effort raise must not turn this into a fresh bundle reopen.
+            if ProcessInfo.processInfo.systemUptime < deadline {
+                _ = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+            }
+            return true
+        }
+        return false
+    }
+
     /// Whether a successful Accessibility raise is enough to finish the
     /// requested switch.
     ///

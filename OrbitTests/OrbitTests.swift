@@ -275,6 +275,36 @@ struct OrbitTests {
     }
 
     /// 默认开启：`defaults.bool(forKey:)` 对没写过的键返回 false，正好是反的。
+    @Test func appActivationDoesNotProbeOrReopenForAnExplicitWindowTarget() {
+        let shouldReopen = AppRecord.shouldReopenAfterActivation(
+            enabled: false,
+            hasOnscreenWindow: { Issue.record("Unexpected window query"); return false },
+            restoreMinimizedWindow: { Issue.record("Unexpected restore attempt"); return false }
+        )
+        #expect(!shouldReopen)
+    }
+
+    @Test func appActivationLeavesMinimizedWindowsAloneWhenAnotherWindowIsVisible() {
+        let shouldReopen = AppRecord.shouldReopenAfterActivation(
+            enabled: true,
+            hasOnscreenWindow: { true },
+            restoreMinimizedWindow: { Issue.record("Unexpected restore attempt"); return false }
+        )
+        #expect(!shouldReopen)
+    }
+
+    @Test(arguments: [true, false])
+    func appActivationReopensOnlyWhenMinimizedRestoreFails(restored: Bool) {
+        var attempts = 0
+        let shouldReopen = AppRecord.shouldReopenAfterActivation(
+            enabled: true,
+            hasOnscreenWindow: { false },
+            restoreMinimizedWindow: { attempts += 1; return restored }
+        )
+        #expect(attempts == 1)
+        #expect(shouldReopen == !restored)
+    }
+
     @Test func windowlessAppsAreHiddenByDefault() {
         let previous = OrbitPreferences.store.object(forKey: "hideWindowlessApps")
         OrbitPreferences.store.removeObject(forKey: "hideWindowlessApps")
