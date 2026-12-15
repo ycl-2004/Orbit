@@ -146,9 +146,11 @@ extension AppRecord {
 
             let options: NSApplication.ActivationOptions = raisingAllWindows ? [.activateAllWindows] : []
             if running.activate(options: options) {
-                // 激活成功但没有窗口：让 bundle 自己重开一个。
-                if reopeningWhenWindowless,
-                   !WindowServerInspector.hasOnscreenWindow(processIdentifier: processIdentifier) {
+                if Self.shouldReopenAfterActivation(
+                    enabled: reopeningWhenWindowless,
+                    hasOnscreenWindow: { WindowServerInspector.hasOnscreenWindow(processIdentifier: processIdentifier) },
+                    restoreMinimizedWindow: { WindowPreviewService.restoreMinimizedWindow(pid: processIdentifier) }
+                ) {
                     reopenBundle()
                 }
                 return true
@@ -157,6 +159,16 @@ extension AppRecord {
 
         // 进程不在了，或激活被系统拒绝（常见于全屏 Space）：走 open bundle。
         return reopenBundle()
+    }
+
+    /// Reopen is the last resort for an app-level switch, never part of a
+    /// switch that already targets a particular window.
+    static func shouldReopenAfterActivation(
+        enabled: Bool,
+        hasOnscreenWindow: () -> Bool,
+        restoreMinimizedWindow: () -> Bool
+    ) -> Bool {
+        enabled && !hasOnscreenWindow() && !restoreMinimizedWindow()
     }
 
     @discardableResult
